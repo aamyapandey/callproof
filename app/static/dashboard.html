@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VoiceDesk Analytics</title>
+<style>
+body{margin:0;font:15px/1.45 system-ui,sans-serif;background:#f6f7fb;color:#1c2230}
+main{max-width:980px;margin:0 auto;padding:24px 16px}h1{font-size:22px;margin:0 0 12px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.k{background:#fff;border-radius:12px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.k b{display:block;font-size:26px}.k span{font-size:12px;color:#6b7385}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;margin-top:16px}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #eceef5;font-size:13px}th{background:#eef0f6}
+h2{font-size:16px;margin:20px 0 0}a{color:#4f46e5}
+</style></head><body><main>
+<h1>VoiceDesk Analytics</h1><p><a href="/demo">Back to the demo agent</a> &middot; <a href="/">CallProof</a> &middot; auto-refreshes every 5 seconds</p>
+<div class="g" id="k"></div><h2>Recent turns</h2>
+<table><thead><tr><th>Session</th><th>Caller said</th><th>Agent replied</th><th>Intent</th><th>Latency</th><th>Outcome</th></tr></thead><tbody id="t"></tbody></table>
+</main><script>
+const pct=v=>(v*100).toFixed(0)+"%";
+const esc=s=>String(s??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+async function load(){const m=await (await fetch("/api/metrics")).json();
+const cards=[["Sessions",m.sessions],["Task success",pct(m.task_success_rate)],["Containment",pct(m.containment_rate)],
+["Escalation",pct(m.escalation_rate)],["Abandoned",pct(m.abandon_rate)],["Fallback rate",pct(m.fallback_rate)],
+["Avg turns / call",m.avg_turns_per_session],["Avg turns to success",m.avg_turns_to_success],
+["Latency p50",m.latency_p50_ms+" ms"],["Latency p95",m.latency_p95_ms+" ms"],
+["Booked",m.outcomes.booked],["Cancelled",m.outcomes.cancelled]];
+document.getElementById("k").innerHTML=cards.map(c=>`<div class="k"><b>${c[1]}</b><span>${c[0]}</span></div>`).join("");
+document.getElementById("t").innerHTML=m.recent.map(r=>`<tr><td>${esc(r.session_id)}</td><td>${esc(r.user_text)}</td><td>${esc(r.reply)}</td><td>${esc(r.intent)}</td><td>${Math.round(r.latency_ms)} ms</td><td>${esc(r.outcome)}</td></tr>`).join("")}
+load();setInterval(load,5000);
+</script></body></html>

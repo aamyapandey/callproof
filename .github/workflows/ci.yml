@@ -1,0 +1,13 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: pytest -q
+      - name: Release gate for the current agent (V2 must SHIP on clean and noisy audio)
+        run: python eval/run_eval.py --agents v2_rules --profiles clean,mild,heavy --fail-on-hold

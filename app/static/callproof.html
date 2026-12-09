@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CallProof</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1c2230;--mute:#6b7385;--pri:#4f46e5;--ok:#15803d;--bad:#b91c1c;--warn:#b45309;--line:#e6e8f2}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#fff;border-bottom:1px solid var(--line);padding:12px 20px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+header h1{font-size:19px;margin:0}header small{color:var(--mute)}
+nav{display:flex;gap:4px;margin-left:auto}nav button{background:none;border:0;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;color:var(--mute)}
+nav button.on{background:#eef0ff;color:var(--pri);font-weight:600}
+main{max-width:1100px;margin:0 auto;padding:20px 16px}
+.card{background:var(--card);border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.07);padding:16px;margin-bottom:16px}
+h2{font-size:17px;margin:0 0 10px}h3{font-size:14px;margin:14px 0 6px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}label{display:flex;flex-direction:column;font-size:12px;color:var(--mute);gap:4px}
+select,input{padding:8px 10px;border:1px solid #d5d9e4;border-radius:8px;font-size:14px;background:#fff}
+button.p{background:var(--pri);color:#fff;border:0;border-radius:8px;padding:9px 16px;font-size:14px;cursor:pointer}
+button.s{background:#e6e8f2;border:0;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.k{background:#f8f9fd;border-radius:10px;padding:12px}.k b{display:block;font-size:24px}.k span{font-size:12px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:7px 8px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mute);font-weight:600;background:#fafbff}
+tr.click{cursor:pointer}tr.click:hover{background:#f4f5ff}
+.badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700}
+.SHIP,.pass{background:#dcfce7;color:var(--ok)}.HOLD,.fail,.critical{background:#fee2e2;color:var(--bad)}.major{background:#ffedd5;color:var(--warn)}
+.gate{display:flex;align-items:center;gap:12px;margin-bottom:8px}.gate .big{font-size:22px;font-weight:800;padding:6px 16px;border-radius:10px}
+.chk{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.up{color:var(--ok);font-weight:600}.down{color:var(--bad);font-weight:600}
+.msg{padding:6px 10px;border-radius:10px;margin:4px 0;max-width:86%}.u{background:#eef0ff;margin-left:auto}.a{background:#f1f2f6}
+.msg small{display:block;color:var(--mute);font-size:11px}.diff{background:#fef3c7;border-radius:3px;padding:0 2px}
+.muted{color:var(--mute)}.note{font-size:12px;color:var(--mute)}.hide{display:none}
+</style></head><body>
+<header><h1>CallProof</h1><small>Test, verify and release-gate voice agents</small>
+<nav><button data-t="run" class="on">Run</button><button data-t="hist">History</button><button data-t="detail">Run detail</button><button data-t="cmp">Compare</button><a href="/demo" style="padding:8px 12px;font-size:14px;color:var(--mute);text-decoration:none">Live voice demo</a></nav></header>
+<main>
+<section id="t-run">
+ <div class="card"><h2>Run a test suite</h2>
+  <p class="muted" style="margin-top:0">Simulated callers with goals talk to the agent. After each call, CallProof checks the <b>backend state</b>, not just what the agent said.</p>
+  <div class="row"><label>Agent<select id="agent"></select></label><label>Caller audio quality (speech recognition noise)<select id="profile"></select></label>
+  <label>Label (optional)<input id="label" placeholder="e.g. before prompt change"></label>
+  <label>Compare against baseline (optional)<select id="baseline"><option value="">none</option></select></label>
+  <button class="p" id="go">Run suite</button></div><div id="runmsg" class="note" style="margin-top:8px"></div></div>
+ <div class="card"><h2>Scenarios in the suite</h2><table><thead><tr><th>ID</th><th>Scenario</th><th>Story</th><th>Tags</th></tr></thead><tbody id="scn"></tbody></table></div>
+</section>
+<section id="t-hist" class="hide"><div class="card"><h2>Run history</h2><table><thead><tr><th>#</th><th>Agent</th><th>Noise</th><th>Label</th><th>Verified completion</th><th>Agent-reported</th><th>Critical</th><th>Latency p95 (modelled)</th><th>Gate</th></tr></thead><tbody id="hist"></tbody></table>
+ <p class="note">Click a row to open it. Delete all history: <button class="s" id="clear">Clear</button></p></div></section>
+<section id="t-detail" class="hide"><div id="detail"><div class="card muted">Pick a run from History, or run a suite.</div></div></section>
+<section id="t-cmp" class="hide"><div class="card"><h2>Compare two runs</h2><div class="row"><label>Baseline<select id="cb"></select></label><label>Candidate<select id="cc"></select></label><button class="p" id="cgo">Compare</button></div></div><div id="cmpout"></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pct=v=>v==null?"n/a":Math.round(v*100)+"%";
+const api=(u,o)=>fetch(u,o).then(async r=>{if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.status);return r.json()});
+function tab(t){document.querySelectorAll("section").forEach(s=>s.classList.toggle("hide",s.id!=="t-"+t));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));if(t==="hist")loadHist()}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>tab(b.dataset.t));
+async function init(){
+ const [ag,pr,sc]=await Promise.all([api("/api/agents"),api("/api/profiles"),api("/api/scenarios")]);
+ $("agent").innerHTML=ag.map(a=>`<option value="${a.id}">${esc(a.label)}</option>`).join("");
+ $("profile").innerHTML=pr.map(p=>`<option>${p}</option>`).join("");
+ $("scn").innerHTML=sc.map(s=>`<tr><td>${s.id}</td><td>${esc(s.name)}</td><td>${esc(s.story)}</td><td class="muted">${esc(s.tags.join(", "))}</td></tr>`).join("");
+ await refreshRuns()}
+let RUNS=[];
+async function refreshRuns(){RUNS=await api("/api/runs");
+ const opts=RUNS.map(r=>`<option value="${r.id}">#${r.id} ${esc(r.agent_label)} / ${r.profile}${r.label?" / "+esc(r.label):""}</option>`).join("");
+ $("baseline").innerHTML='<option value="">none</option>'+opts;$("cb").innerHTML=opts;$("cc").innerHTML=opts;if(RUNS.length>1){$("cb").value=RUNS[1].id;$("cc").value=RUNS[0].id}}
+$("go").onclick=async()=>{$("go").disabled=true;$("runmsg").textContent="Running...";
+ try{const r=await api("/api/runs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({agent:$("agent").value,profile:$("profile").value,label:$("label").value,baseline_id:$("baseline").value?+$("baseline").value:null})});
+  await refreshRuns();$("runmsg").textContent="";openRun(r.id)}catch(e){$("runmsg").textContent="Error: "+e.message}$("go").disabled=false};
+async function loadHist(){await refreshRuns();$("hist").innerHTML=RUNS.map(r=>`<tr class="click" onclick="openRun(${r.id})"><td>${r.id}</td><td>${esc(r.agent_label)}</td><td>${r.profile}</td><td>${esc(r.label)}</td><td>${pct(r.summary.verified_completion_rate)}</td><td>${pct(r.summary.claimed_success_rate)}</td><td>${r.summary.critical_failures}</td><td>${r.summary.modeled_latency_p95_ms} ms</td><td><span class="badge ${r.verdict}">${r.verdict}</span></td></tr>`).join("")||'<tr><td colspan="9" class="muted">No runs yet.</td></tr>'}
+$("clear").onclick=async()=>{await api("/api/runs",{method:"DELETE"});loadHist()};
+async function openRun(id){const run=await api("/api/runs/"+id);RUN=run;renderDetail(run);tab("detail")}
+let RUN=null;
+function card(v,l){return `<div class="k"><b>${v}</b><span>${l}</span></div>`}
+function renderDetail(run){const s=run.summary,g=run.gate;
+ const fails=run.results.filter(r=>!r.passed);
+ $("detail").innerHTML=`<div class="card"><div class="gate"><span class="big badge ${g.verdict}">${g.verdict}</span><div><h2 style="margin:0">Run #${run.id}: ${esc(run.agent_label)}</h2><span class="muted">Noise: ${run.profile}${run.label?" | "+esc(run.label):""}</span></div></div>
+ <div class="grid">${card(pct(s.verified_completion_rate),"Verified completion")}${card(pct(s.claimed_success_rate),"Agent-reported success")}${card(s.false_claims,"False claims")}${card(s.critical_failures,"Critical failures")}${card(s.recovery_rate==null?"n/a":pct(s.recovery_rate),"Recovery rate ("+s.calls_needing_recovery+(s.calls_needing_recovery===1?" call":" calls")+")")}${card(s.modeled_latency_p95_ms+" ms","Latency p95 (modelled)")}${card(s.agent_latency_p95_ms+" ms","Agent compute p95")}${card(pct(s.lint_violation_rate),"Voice UX lint per reply")}${card(s.avg_turns,"Avg turns per call")}</div>
+ <p class="note">Verified completion checks the backend log. Agent-reported success counts calls where the agent said it was done. A gap between them means the agent is claiming work it did not do. Latency is modelled: speech-to-text and text-to-speech times are assumptions, only the agent's compute is measured.</p></div>
+ <div class="card"><h2>Release gate</h2>${g.checks.map(c=>`<div class="chk"><span>${c.ok?"&#10003;":"&#10007;"} ${esc(c.name)}</span><span><b>${esc(c.value)}</b> <span class="muted">(needs ${esc(c.rule)})</span></span></div>`).join("")}
+ ${g.blockers.length?`<p class="down">Blocked by: ${g.blockers.map(esc).join("; ")}</p>`:'<p class="up">All checks pass.</p>'}</div>
+ <div class="card"><h2>Failures and fixes (${fails.length})</h2>${fails.length?`<table><thead><tr><th>Scenario</th><th>Category</th><th>Turn</th><th>What happened</th><th>Recommended fix</th></tr></thead><tbody>${fails.map(f=>`<tr class="click" onclick="replay('${f.id}')"><td>${f.id} ${esc(f.name)}</td><td><span class="badge ${f.severity}">${f.category}</span></td><td>${f.failed_turn}</td><td>${esc(f.why)}</td><td>${esc(f.fix)}</td></tr>`).join("")}</tbody></table>`:'<span class="muted">No failures.</span>'}</div>
+ <div class="card"><h2>All scenarios</h2><table><thead><tr><th>Scenario</th><th>Result</th><th>Turns</th><th>Warnings</th></tr></thead><tbody>${run.results.map(r=>`<tr class="click" onclick="replay('${r.id}')"><td>${r.id} ${esc(r.name)}</td><td><span class="badge ${r.passed?"pass":"fail"}">${r.passed?"PASS":"FAIL"}</span> ${r.recovered?'<span class="note">recovered</span>':""}</td><td>${r.turns.length}</td><td class="note">${esc(r.warnings.map(w=>w.code+"@"+w.turn).join(", "))}</td></tr>`).join("")}</tbody></table></div>
+ <div class="card" id="replay"><h2>Conversation replay</h2><span class="muted">Click a scenario above.</span></div>`}
+function diffHeard(said,heard){if(said===heard)return esc(heard);const a=said.split(/\s+/);return heard.split(/\s+/).map(w=>a.includes(w)?esc(w):`<span class="diff">${esc(w)}</span>`).join(" ")}
+function replay(id){const r=RUN.results.find(x=>x.id===id);
+ $("replay").innerHTML=`<h2>Replay: ${r.id} ${esc(r.name)} <span class="badge ${r.passed?"pass":"fail"}">${r.passed?"PASS":"FAIL"}</span></h2><p>${esc(r.why)}</p>`+
+ r.turns.map(t=>`<div class="msg u"><small>Caller said (turn ${t.n})</small>${esc(t.said)}${t.said!==t.heard?`<small>Agent heard: ${diffHeard(t.said,t.heard)}</small>`:""}</div><div class="msg a" style="${t.n===r.failed_turn?"outline:2px solid #ef4444":""}"><small>Agent | ${esc(t.intent)} | tools: ${esc(t.tools.join(", ")||"none")} | ${t.agent_ms} ms${t.writes.length?" | WROTE: "+esc(t.writes.map(w=>w.event+" "+w.name).join(", ")):""}${t.n===r.failed_turn?" | FAILED HERE":""}</small>${esc(t.reply)}</div>`).join("");
+ $("replay").scrollIntoView({behavior:"smooth"})}
+$("cgo").onclick=async()=>{if(!$("cb").value||!$("cc").value)return;const c=await api(`/api/compare?base=${$("cb").value}&cand=${$("cc").value}`);
+ const ch=c.changes,list=(a,cls,t)=>a.length?`<h3>${t} (${a.length})</h3>${a.map(x=>`<div><span class="badge ${cls}">${x.id}</span> ${esc(x.name)} <span class="note">${x.category?esc(x.category):""}</span></div>`).join("")}`:"";
+ $("cmpout").innerHTML=`<div class="card"><div class="gate"><span class="big badge ${c.gate.verdict}">${c.gate.verdict}</span><div><h2 style="margin:0">Candidate: ${esc(c.cand.agent)} (${c.cand.profile})</h2><span class="muted">Baseline: ${esc(c.base.agent)} (${c.base.profile})</span></div></div>
+ ${c.gate.blockers.length?`<p class="down">Blocked by: ${c.gate.blockers.map(esc).join("; ")}</p>`:'<p class="up">Candidate passes every release check, including no regressions.</p>'}
+ <table><thead><tr><th>Metric</th><th>Baseline</th><th>Candidate</th><th>Change</th></tr></thead><tbody>${c.metrics.map(m=>`<tr><td>${esc(m.metric)}</td><td>${m.baseline??"n/a"}</td><td>${m.candidate??"n/a"}</td><td class="${m.better==null?"":m.better?"up":"down"}">${m.delta==null?"":(m.delta>0?"+":"")+m.delta}</td></tr>`).join("")}</tbody></table></div>
+ <div class="card"><h2>Scenario changes</h2>${list(ch.fixed,"pass","Fixed")}${list(ch.regressed,"fail","Regressed")}${list(ch.still_failing,"major","Still failing")}<p class="note">${ch.still_passing.length} scenarios pass in both runs.</p></div>`};
+init();
+</script></body></html>

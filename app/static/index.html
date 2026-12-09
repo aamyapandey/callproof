@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VoiceDesk</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1c2230;--mute:#6b7385;--pri:#4f46e5;--ok:#16a34a;--bad:#dc2626}
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:720px;margin:0 auto;padding:24px 16px}
+h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mute);margin:0 0 16px;font-size:14px}
+.card{background:var(--card);border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,.08);padding:16px}
+#log{height:380px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px}
+.m{max-width:80%;padding:8px 12px;border-radius:12px}.u{align-self:flex-end;background:var(--pri);color:#fff}
+.a{align-self:flex-start;background:#eef0f6}.meta{font-size:11px;color:var(--mute);margin-top:2px}
+.row{display:flex;gap:8px;margin-top:12px;align-items:center}
+input[type=text]{flex:1;padding:10px 12px;border:1px solid #d5d9e4;border-radius:10px;font-size:15px}
+button{border:0;border-radius:10px;padding:10px 14px;font-size:15px;cursor:pointer;background:var(--pri);color:#fff}
+button.sec{background:#e6e8f2;color:var(--ink)}
+#mic{width:56px;height:56px;border-radius:50%;font-size:22px}#mic.on{background:var(--bad);animation:p 1s infinite}
+@keyframes p{50%{box-shadow:0 0 0 10px rgba(220,38,38,.18)}}
+.st{font-size:13px;color:var(--mute);min-height:18px;margin-top:8px}
+label{font-size:13px;color:var(--mute);display:flex;gap:6px;align-items:center}
+a{color:var(--pri)}
+</style></head><body><main>
+<h1>VoiceDesk</h1>
+<p class="sub">Talk to the appointment-booking voice agent. Try: "I'd like to book a checkup tomorrow." &middot; <a href="/dashboard">Live call analytics</a> &middot; <a href="/">CallProof</a> &middot; <span id="mode"></span></p>
+<div class="card">
+  <div id="log"></div>
+  <div class="st" id="st">Press the mic and speak, or type below.</div>
+  <div class="row">
+    <button id="mic" title="Speak">&#127908;</button>
+    <input id="txt" type="text" placeholder="Or type here and press Enter" autocomplete="off">
+    <button id="send">Send</button>
+    <button class="sec" id="new">New call</button>
+  </div>
+  <div class="row"><label><input type="checkbox" id="hf" checked> Hands-free (listen again after the agent speaks)</label></div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let sid="call-"+Math.random().toString(36).slice(2,8), listening=false, rec=null, speaking=false;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+fetch("/api/health").then(r=>r.json()).then(h=>$("mode").textContent="agent: "+h.agent_mode);
+
+function add(cls,text,meta){const d=document.createElement("div");d.className="m "+cls;d.textContent=text;
+  if(meta){const s=document.createElement("div");s.className="meta";s.textContent=meta;d.appendChild(s)}
+  $("log").appendChild(d);$("log").scrollTop=1e9}
+function speak(text,done){
+  if(!("speechSynthesis" in window)){done&&done();return}
+  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=1.02;
+  u.onstart=()=>speaking=true;u.onend=u.onerror=()=>{speaking=false;done&&done()};speechSynthesis.speak(u)}
+async function turn(text){
+  add("u",text);$("st").textContent="Agent is thinking...";
+  const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({session_id:sid,text})});
+  const j=await r.json();
+  add("a",j.reply,`${j.intent}${j.outcome?" | outcome: "+j.outcome:""} | ${j.latency_ms} ms`);
+  $("st").textContent="Agent is speaking...";
+  speak(j.reply,()=>{$("st").textContent="";if(j.done){$("st").textContent="Call ended. Press New call to start again.";return}
+    if($("hf").checked&&SR)startListen()})}
+function startListen(){
+  if(!SR){$("st").textContent="Speech recognition needs Chrome or Edge. You can still type.";return}
+  if(listening)return;speechSynthesis.cancel();   // barge-in: user speech cuts the agent off
+  rec=new SR();rec.lang="en-US";rec.interimResults=true;rec.continuous=false;let final="";
+  rec.onstart=()=>{listening=true;$("mic").classList.add("on");$("st").textContent="Listening..."};
+  rec.onresult=e=>{let t="";for(const r of e.results){t+=r[0].transcript;if(r.isFinal)final=t}$("st").textContent="Heard: "+t};
+  rec.onerror=e=>{$("st").textContent="Mic error: "+e.error};
+  rec.onend=()=>{listening=false;$("mic").classList.remove("on");if(final.trim())turn(final.trim())};
+  rec.start()}
+$("mic").onclick=()=>listening?rec.stop():startListen();
+$("send").onclick=()=>{const t=$("txt").value.trim();if(t){$("txt").value="";turn(t)}};
+$("txt").onkeydown=e=>{if(e.key==="Enter")$("send").onclick()};
+$("new").onclick=()=>{speechSynthesis.cancel();if(rec&&listening)rec.stop();sid="call-"+Math.random().toString(36).slice(2,8);$("log").innerHTML="";$("st").textContent="New call started."};
+add("a","Hello, thanks for calling. I can book or cancel an appointment, or share our opening hours. How can I help?");
+</script></body></html>
